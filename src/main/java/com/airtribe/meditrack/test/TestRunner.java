@@ -32,12 +32,15 @@ import com.airtribe.meditrack.util.Validator;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InvalidClassException;
+import java.io.OutputStream;
 import java.io.ObjectOutputStream;
 import java.io.PrintStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.charset.StandardCharsets;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -49,6 +52,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
@@ -77,6 +81,7 @@ public class TestRunner {
         testDeleteIntegrity();
         testPersistenceRoundTrip();
         testSerialization();
+        testStartupAndSaveSafety();
         testIdGeneratorConcurrency();
         testConcurrentStore();
 
@@ -273,7 +278,7 @@ public class TestRunner {
         check("averageFee uses a stream average", () -> Math.abs(ds.averageFee().getAsDouble() - 800.0) < 0.001);
 
         Appointment a1 = as.book(pat.getId(), cardio.getId(), LocalDateTime.of(2026, 12, 5, 10, 0));
-        as.book(pat.getId(), derm.getId(), LocalDateTime.of(2026, 12, 5, 11, 0));
+        Appointment a2 = as.book(pat.getId(), derm.getId(), LocalDateTime.of(2026, 12, 5, 11, 0));
         expectThrows("a doctor cannot be double-booked at the same time", InvalidDataException.class,
                 () -> as.book(pat.getId(), cardio.getId(), LocalDateTime.of(2026, 12, 5, 10, 0)));
         check("appointmentsPerDoctor uses groupingBy and counting", () ->
@@ -281,15 +286,28 @@ public class TestRunner {
         expectThrows("an unknown appointment id gives AppointmentNotFoundException", AppointmentNotFoundException.class,
                 () -> as.getOrThrow(9999));
 
+        // Billing rule: only a COMPLETED appointment can be billed.
+        expectThrows("a PENDING appointment cannot be billed", InvalidDataException.class,
+                () -> bs.generateBill(a1.getId()));
         as.confirm(a1.getId());
+        expectThrows("a CONFIRMED appointment cannot be billed yet", InvalidDataException.class,
+                () -> bs.generateBill(a1.getId()));
+        as.complete(a1.getId());
         Bill b = bs.generateBill(a1.getId());
-        check("generateBill creates one bill", () -> bs.listAll().size() == 1 && b.getAppointmentId() == a1.getId());
+        check("generateBill creates one bill for a completed appointment", () ->
+                bs.listAll().size() == 1 && b.getAppointmentId() == a1.getId());
         expectThrows("a second bill for the same appointment is rejected", InvalidDataException.class,
                 () -> bs.generateBill(a1.getId()));
-        as.cancel(a1.getId());
+        expectThrows("a billed appointment cannot be cancelled", InvalidDataException.class,
+                () -> as.cancel(a1.getId()));
+        check("after the refused cancel, the billed appointment is still COMPLETED and has one bill", () ->
+                a1.getStatus() == AppointmentStatus.COMPLETED && bs.listAll().size() == 1);
+        as.cancel(a2.getId());
+        expectThrows("a cancelled appointment cannot be billed", InvalidDataException.class,
+                () -> bs.generateBill(a2.getId()));
         check("cancelled appointments can no longer be cancelled again", () -> {
             try {
-                as.cancel(a1.getId());
+                as.cancel(a2.getId());
                 return false;
             } catch (InvalidDataException e) {
                 return true;
@@ -852,6 +870,84 @@ public class TestRunner {
         Files.write(garbage, new byte[]{1, 2, 3, 4, 5});
         expectThrows("a corrupt file is rejected", InvalidDataException.class,
                 () -> SnapshotPersistence.load(garbage, new DataStore<>(), new DataStore<>(), new DataStore<>()));
+    }
+
+    // ---------- Startup and save safety (runs the real Main in a child process) ----------
+
+    private static void testStartupAndSaveSafety() throws Exception {
+        System.out.println("== Startup and save safety (real Main in a child process) ==");
+        Path emptyDir = Files.createTempDirectory("meditrack-empty");
+        check("hasSavedFiles is false when no CSV file exists", () -> !DataPersistence.hasSavedFiles(emptyDir));
+
+        // 1) A corrupt CSV at startup
+        Path work = Files.createTempDirectory("meditrack-startup");
+        Path data = Files.createDirectories(work.resolve(Constants.DATA_DIR));
+        CSVUtil.writeLines(data.resolve(Constants.PATIENTS_FILE), List.of("oops,not-a-number,x,y,"));
+        ProcessResult bad = runMain(work, "", "--loadData");
+        check("a corrupt CSV at startup exits with status 1", () -> bad.exitCode == 1);
+        check("the startup error names the bad line, and no stack trace is printed", () ->
+                bad.output.contains("Could not load data") && bad.output.contains("bad patient line")
+                        && !bad.output.contains("\tat com.airtribe"));
+        check("hasSavedFiles is true once a CSV file exists", () -> DataPersistence.hasSavedFiles(data));
+
+        // 2) Saving without loading must ask before replacing existing files
+        Path work2 = Files.createTempDirectory("meditrack-overwrite");
+        Path data2 = Files.createDirectories(work2.resolve(Constants.DATA_DIR));
+        Path patients2 = data2.resolve(Constants.PATIENTS_FILE);
+        List<String> original = List.of("1,Keep Me,40,9800000001,");
+        CSVUtil.writeLines(patients2, original);
+        // Menu input: 5 = save, n = decline, 0 = exit, n = do not save on exit
+        ProcessResult declined = runMain(work2, "5\nn\n0\nn\n");
+        check("saving over existing files asks first, and 'n' leaves the files unchanged", () ->
+                declined.output.contains("Save cancelled") && CSVUtil.readLines(patients2).equals(original));
+
+        ProcessResult accepted = runMain(work2, "5\ny\n0\nn\n");
+        check("answering 'y' replaces the files with the data in memory", () ->
+                accepted.output.contains("Saved to") && CSVUtil.readLines(patients2).isEmpty());
+
+        // 3) After --loadData the memory matches the files, so there is nothing to protect
+        ProcessResult loadedThenSaved = runMain(work2, "5\n0\nn\n", "--loadData");
+        check("after --loadData, saving does not ask", () ->
+                loadedThenSaved.output.contains("Saved to") && !loadedThenSaved.output.contains("Continue?"));
+    }
+
+    private static final class ProcessResult {
+        private final int exitCode;
+        private final String output;
+
+        private ProcessResult(int exitCode, String output) {
+            this.exitCode = exitCode;
+            this.output = output;
+        }
+    }
+
+    /** Starts the real Main in a new JVM inside workDir, feeds it the given input, and returns its exit code and output. */
+    private static ProcessResult runMain(Path workDir, String stdin, String... args) throws Exception {
+        String java = Paths.get(System.getProperty("java.home"), "bin", "java").toString();
+        StringBuilder classPath = new StringBuilder();
+        for (String entry : System.getProperty("java.class.path").split(File.pathSeparator)) {
+            if (classPath.length() > 0) {
+                classPath.append(File.pathSeparator);
+            }
+            classPath.append(Paths.get(entry).toAbsolutePath());   // the child runs in another folder
+        }
+        List<String> command = new ArrayList<>(List.of(java, "-cp", classPath.toString(), "com.airtribe.meditrack.Main"));
+        command.addAll(List.of(args));
+        Path outputFile = Files.createTempFile("meditrack-child", ".txt");
+        Process process = new ProcessBuilder(command)
+                .directory(workDir.toFile())
+                .redirectErrorStream(true)
+                .redirectOutput(outputFile.toFile())
+                .start();
+        try (OutputStream in = process.getOutputStream()) {
+            in.write(stdin.getBytes(StandardCharsets.UTF_8));
+        }
+        // Wait with a limit, so a stuck child can never hang the test run.
+        if (!process.waitFor(30, TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+            throw new IllegalStateException("Main did not finish within 30 seconds");
+        }
+        return new ProcessResult(process.exitValue(), new String(Files.readAllBytes(outputFile), StandardCharsets.UTF_8));
     }
 
     // ---------- Concurrency: synchronized store ----------
