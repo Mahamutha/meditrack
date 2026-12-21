@@ -11,6 +11,7 @@ import com.airtribe.meditrack.util.DataStore;
 import com.airtribe.meditrack.util.DateUtil;
 import com.airtribe.meditrack.util.IdGenerator;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -30,6 +31,13 @@ public final class DataPersistence {
         return Paths.get(Constants.DATA_DIR);
     }
 
+     /** True if any of the three CSV files already exists in the folder. */
+    public static boolean hasSavedFiles(Path dir) {
+        return Files.exists(dir.resolve(Constants.DOCTORS_FILE))
+            || Files.exists(dir.resolve(Constants.PATIENTS_FILE))
+            || Files.exists(dir.resolve(Constants.APPOINTMENTS_FILE));
+    }
+    
     public static void save(Path dir, DataStore<Doctor> doctors, DataStore<Patient> patients,
                             DataStore<Appointment> appointments) {
         new DoctorTable(doctors).save(dir.resolve(Constants.DOCTORS_FILE));
