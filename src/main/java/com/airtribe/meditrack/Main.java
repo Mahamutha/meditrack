@@ -20,6 +20,7 @@ import com.airtribe.meditrack.constants.Constants;
 import com.airtribe.meditrack.util.DataStore;
 import com.airtribe.meditrack.util.DateUtil;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -49,6 +50,11 @@ public class Main {
     private final Path dataDir = DataPersistence.defaultDir();
     private Scanner in;
     private boolean reminders;
+
+    // True when the data in memory matches the saved files, so saving cannot destroy anything unseen.
+    private boolean csvInSync;
+    private boolean snapshotInSync;
+    
     private Timer reminderTimer;
 
     public static void main(String[] args) {
@@ -62,7 +68,18 @@ public class Main {
             }
         }
         if (loadData) {
-            DataPersistence.load(app.dataDir, app.doctorStore, app.patientStore, app.appointmentStore);
+            try {
+                DataPersistence.load(app.dataDir, app.doctorStore, app.patientStore, app.appointmentStore);
+            } catch (InvalidDataException e) {
+                // Stop here. Carrying on with half-loaded data and then saving could overwrite the good files.
+                System.err.println("Could not load data from " + app.dataDir.toAbsolutePath() + ": " + e.getMessage());
+                if (e.getCause() != null) {
+                    System.err.println("  caused by: " + e.getCause().getMessage());
+                }
+                System.err.println("Fix or remove the file, then start again.");
+                System.exit(1);
+            }
+            app.csvInSync = true;
             System.out.println("Loaded data from " + app.dataDir.toAbsolutePath());
         }
         app.run();
@@ -332,13 +349,23 @@ public class Main {
         System.out.println("1. Save snapshot  2. Load snapshot (replaces current data)  0. Back");
         switch (prompt("Choose: ")) {
             case "1":
+                if (!snapshotInSync && Files.exists(SnapshotPersistence.defaultFile())
+                    && !yesNo("A snapshot already exists at " + SnapshotPersistence.defaultFile().toAbsolutePath()
+                              + ". Replace it with the data in memory?")) {
+                    System.out.println("Save cancelled. Nothing was changed.");
+                    break;
+                    }
+                
                 SnapshotPersistence.save(SnapshotPersistence.defaultFile(), doctorStore, patientStore, appointmentStore);
+                snapshotInSync = true;
                 System.out.println("Saved to " + SnapshotPersistence.defaultFile().toAbsolutePath());
                 break;
             case "2":
                 System.out.println("Only load a snapshot file that this program wrote.");
                 if (yesNo("Replace all current data with the snapshot?")) {
                     SnapshotPersistence.load(SnapshotPersistence.defaultFile(), doctorStore, patientStore, appointmentStore);
+                    snapshotInSync = true;
+                    csvInSync = false;  // memory now holds the snapshot so it no longer matches the CSV files
                     System.out.println("Loaded " + doctorStore.size() + " doctor(s), " + patientStore.size()
                             + " patient(s), " + appointmentStore.size() + " appointment(s).");
                 }
@@ -351,7 +378,14 @@ public class Main {
     // ---------- Helpers ----------
 
     private void save() {
+        if (!csvInSync && DataPersistence.hasSavedFiles(dataDir)
+            && !yesNo("Saved files already exist in " + dataDir.toAbsolutePath()
+                      + ". Saving replaces them with the data in memory, which was not loaded from them. Continue?")) {
+            System.out.println("Save cancelled. Nothing was changed.");
+            return;
+            }
         DataPersistence.save(dataDir, doctorStore, patientStore, appointmentStore);
+        csvInSync = true;
         System.out.println("Saved to " + dataDir.toAbsolutePath());
     }
 
