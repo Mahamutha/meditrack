@@ -1,5 +1,6 @@
 package com.airtribe.meditrack.test;
 
+
 import com.airtribe.meditrack.constants.Constants;
 import com.airtribe.meditrack.entity.Appointment;
 import com.airtribe.meditrack.entity.AppointmentStatus;
@@ -29,6 +30,7 @@ import com.airtribe.meditrack.util.DateUtil;
 import com.airtribe.meditrack.util.IdGenerator;
 import com.airtribe.meditrack.util.Validator;
 
+
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InvalidClassException;
@@ -56,14 +58,17 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
+
 /**
  * Manual test runner (no JUnit). Run with {@code java -cp out com.airtribe.meditrack.test.TestRunner}.
  * Prints PASS or FAIL for each check and exits with status 1 if any check fails.
  */
 public class TestRunner {
 
+
     private static int passed = 0;
     private static int failed = 0;
+
 
     public static void main(String[] args) throws Exception {
         testValidation();
@@ -85,6 +90,7 @@ public class TestRunner {
         testIdGeneratorConcurrency();
         testConcurrentStore();
 
+
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) {
@@ -92,7 +98,9 @@ public class TestRunner {
         }
     }
 
+
     // ---------- Validation and exceptions ----------
+
 
     private static void testValidation() {
         System.out.println("== Validation ==");
@@ -106,6 +114,10 @@ public class TestRunner {
                 () -> Validator.requirePhone("abc"));
         expectThrows("negative fee is rejected", InvalidDataException.class,
                 () -> Validator.requireNonNegative(-5, "fee"));
+        expectThrows("an infinite fee is rejected", InvalidDataException.class,
+                () -> Validator.requireNonNegative(Double.POSITIVE_INFINITY, "fee"));
+        expectThrows("a NaN fee is rejected", InvalidDataException.class,
+                () -> Validator.requireNonNegative(Double.NaN, "fee"));
         expectThrows("bad date text is rejected and chains the cause", InvalidDataException.class,
                 () -> DateUtil.parse("2026-13-40 99:99"));
         check("a bad date chains the original parse error", () -> {
@@ -118,9 +130,21 @@ public class TestRunner {
         });
         check("a valid date parses", () ->
                 DateUtil.parse("2026-12-01 09:30").equals(LocalDateTime.of(2026, 12, 1, 9, 30)));
+        expectThrows("an impossible date (Feb 30) is rejected, not moved to Feb 28", InvalidDataException.class,
+                () -> DateUtil.parse("2026-02-30 10:00"));
+        expectThrows("an impossible date (Apr 31) is rejected", InvalidDataException.class,
+                () -> DateUtil.parse("2026-04-31 10:00"));
+        expectThrows("Feb 29 in a non-leap year is rejected", InvalidDataException.class,
+                () -> DateUtil.parse("2026-02-29 09:00"));
+        check("Feb 29 in a leap year is accepted", () ->
+                DateUtil.parse("2028-02-29 09:00").equals(LocalDateTime.of(2028, 2, 29, 9, 0)));
+        check("format and parse round-trip", () ->
+                DateUtil.format(DateUtil.parse("2026-12-22 09:30")).equals("2026-12-22 09:30"));
     }
 
+
     // ---------- Encapsulation and immutability ----------
+
 
     private static void testEncapsulationAndImmutability() {
         System.out.println("== Encapsulation and immutability ==");
@@ -161,7 +185,9 @@ public class TestRunner {
         });
     }
 
+
     // ---------- Inheritance, polymorphism ----------
+
 
     private static void testInheritanceAndOverriding() {
         System.out.println("== Inheritance and overriding ==");
@@ -179,7 +205,9 @@ public class TestRunner {
         check("a Doctor inherits the default billType()", () -> d.billType() == BillType.STANDARD);
     }
 
+
     // ---------- Overloading ----------
+
 
     private static void testOverloading() {
         System.out.println("== Overloading ==");
@@ -197,9 +225,13 @@ public class TestRunner {
                 service.searchPatient(60, 70).size() == 1);
         expectThrows("a reversed age range is rejected", InvalidDataException.class,
                 () -> service.searchPatient(70, 60));
+        check("a blank name search finds nothing, instead of everyone", () ->
+                service.searchPatient("   ").isEmpty() && service.searchPatient("").isEmpty());
     }
 
+
     // ---------- Cloning ----------
+
 
     private static void testCloning() {
         System.out.println("== Cloning (deep vs shallow) ==");
@@ -211,6 +243,7 @@ public class TestRunner {
         copy.addHistory("New note on copy only");
         check("deep copy: changing the clone's history does not change the original", () ->
                 original.getMedicalHistory().size() == 1 && copy.getMedicalHistory().size() == 2);
+
 
         Doctor doctor = new Doctor(6, "Shared", 45, "9000000006", Specialization.PEDIATRICS, 300);
         Appointment appt = new Appointment(7, original, doctor, LocalDateTime.of(2026, 12, 1, 10, 0));
@@ -224,7 +257,9 @@ public class TestRunner {
                 appt.getPatient().getMedicalHistory().size() == 1);
     }
 
+
     // ---------- Enums and state rules ----------
+
 
     private static void testEnumsAndStatusRules() {
         System.out.println("== Enums and status rules ==");
@@ -239,7 +274,9 @@ public class TestRunner {
         check("Specialization carries a display name", () -> Specialization.CARDIOLOGY.getDisplayName().equals("Cardiology"));
     }
 
+
     // ---------- Billing strategy and factory ----------
+
 
     private static void testBillingStrategyAndFactory() {
         System.out.println("== Billing (Strategy and Factory) ==");
@@ -256,7 +293,9 @@ public class TestRunner {
         check("static config was initialized by the static block", () -> Constants.TAX_RATE == 0.18);
     }
 
+
     // ---------- Services and streams ----------
+
 
     private static void testServicesAndStreams() {
         System.out.println("== Services and streams ==");
@@ -269,13 +308,16 @@ public class TestRunner {
         AppointmentService as = new AppointmentService(appointments, ps, ds);
         BillingService bs = new BillingService(bills, as);
 
+
         Doctor cardio = ds.add("Heart", 50, "9100000001", Specialization.CARDIOLOGY, 1000);
         Doctor derm = ds.add("Skin", 45, "9100000002", Specialization.DERMATOLOGY, 600);
         Patient pat = ps.add("Patient Zero", 30, "9100000003");
 
+
         check("findBySpecialization filters with a stream predicate", () ->
                 ds.findBySpecialization(Specialization.CARDIOLOGY).size() == 1);
         check("averageFee uses a stream average", () -> Math.abs(ds.averageFee().getAsDouble() - 800.0) < 0.001);
+
 
         Appointment a1 = as.book(pat.getId(), cardio.getId(), LocalDateTime.of(2026, 12, 5, 10, 0));
         Appointment a2 = as.book(pat.getId(), derm.getId(), LocalDateTime.of(2026, 12, 5, 11, 0));
@@ -285,6 +327,7 @@ public class TestRunner {
                 as.appointmentsPerDoctor().get("Heart") == 1L);
         expectThrows("an unknown appointment id gives AppointmentNotFoundException", AppointmentNotFoundException.class,
                 () -> as.getOrThrow(9999));
+
 
         // Billing rule: only a COMPLETED appointment can be billed.
         expectThrows("a PENDING appointment cannot be billed", InvalidDataException.class,
@@ -315,10 +358,13 @@ public class TestRunner {
         });
         check("totalRevenue sums totals with tax", () -> bs.totalRevenue() > 0);
 
+
         expectThrows("deleting an unknown patient is rejected", InvalidDataException.class, () -> ps.remove(9999));
     }
 
+
     // ---------- AI helper (rule-based) ----------
+
 
     private static void testAiHelper() {
         System.out.println("== AI helper (rule-based) ==");
@@ -342,6 +388,9 @@ public class TestRunner {
                 () -> AIHelper.recommendSpecializations("   "));
         expectThrows("null symptoms are rejected", InvalidDataException.class,
                 () -> AIHelper.recommendSpecializations(null));
+        check("'children' also suggests Pediatrics", () ->
+                AIHelper.recommendSpecializations("my children have a rash").contains(Specialization.PEDIATRICS));
+
 
         Doctor cheapHeart = new Doctor(31, "Cheap Heart", 40, "9300000031", Specialization.CARDIOLOGY, 500);
         Doctor priceyHeart = new Doctor(32, "Pricey Heart", 40, "9300000032", Specialization.CARDIOLOGY, 900);
@@ -350,11 +399,13 @@ public class TestRunner {
                 AIHelper.recommendDoctors("chest pain", List.of(gp, priceyHeart, cheapHeart))
                         .equals(List.of(cheapHeart, priceyHeart, gp)));
 
+
         // Slots. The date is fixed, so these tests never depend on today's date.
         LocalDate monday = LocalDate.of(2026, 12, 14).with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
         Doctor doc = new Doctor(34, "Slot Doc", 40, "9300000034", Specialization.GENERAL_PHYSICIAN, 400);
         Patient pat = new Patient(35, "Slot Patient", 30, "9300000035");
         List<Appointment> none = new ArrayList<>();
+
 
         check("slots start at opening time and step by 30 minutes", () ->
                 AIHelper.suggestSlots(none, monday.atTime(8, 0), 3)
@@ -363,6 +414,7 @@ public class TestRunner {
                 AIHelper.suggestSlots(none, monday.atTime(9, 10), 1).get(0).equals(monday.atTime(9, 30)));
         check("a time exactly on a slot is kept", () ->
                 AIHelper.suggestSlots(none, monday.atTime(9, 30), 1).get(0).equals(monday.atTime(9, 30)));
+
 
         Appointment at9 = new Appointment(36, pat, doc, monday.atTime(9, 0));
         check("a booked slot is skipped", () ->
@@ -394,6 +446,7 @@ public class TestRunner {
         expectThrows("count above the maximum is rejected", InvalidDataException.class,
                 () -> AIHelper.suggestSlots(none, monday.atTime(8, 0), Constants.MAX_SLOT_SUGGESTIONS + 1));
 
+
         // Booking uses the same overlap rule as the suggestions.
         DataStore<Doctor> doctors = new DataStore<>();
         DataStore<Patient> patients = new DataStore<>();
@@ -419,7 +472,9 @@ public class TestRunner {
                 ds.recommend("tired with a cough").get(0) == realDoc);
     }
 
+
     // ---------- equals, hashCode, Comparable, Comparator, constructor chaining ----------
+
 
     private static void testEqualityAndOrdering() {
         System.out.println("== equals, hashCode, Comparable, Comparator, this(...) ==");
@@ -435,6 +490,7 @@ public class TestRunner {
         check("a HashSet keeps one of two equal patients", () -> new HashSet<>(List.of(a, b)).size() == 1);
         check("a clone is equal to its original", () -> a.clone().equals(a));
 
+
         // Comparators on doctors and patients
         DataStore<Doctor> doctorStore = new DataStore<>();
         DoctorService ds = new DoctorService(doctorStore);
@@ -444,6 +500,7 @@ public class TestRunner {
         check("doctors sort by fee with a Comparator", () -> names(ds.listAll(DoctorService.BY_FEE)).equals("Zed,Mid,alpha"));
         check("doctors sort by name, ignoring case", () -> names(ds.listAll(DoctorService.BY_NAME)).equals("alpha,Mid,Zed"));
 
+
         DataStore<Patient> patientStore = new DataStore<>();
         PatientService ps = new PatientService(patientStore);
         ps.add("Bob", 40, "9400000057");
@@ -451,6 +508,7 @@ public class TestRunner {
         ps.add("Carl", 20, "9400000059");
         check("patients sort by age, then by name", () -> names(ps.listAll(PatientService.BY_AGE)).equals("Carl,alice,Bob"));
         check("patients sort by name, ignoring case", () -> names(ps.listAll(PatientService.BY_NAME)).equals("alice,Bob,Carl"));
+
 
         // Casting: average age needs a double division
         DataStore<Patient> agesStore = new DataStore<>();
@@ -461,6 +519,7 @@ public class TestRunner {
                 Math.abs(agesService.averageAge().getAsDouble() - 1.5) < 1e-9);
         check("average age of no patients is empty", () ->
                 !new PatientService(new DataStore<>()).averageAge().isPresent());
+
 
         // Comparable on appointments
         Doctor doc = new Doctor(57, "Order Doc", 40, "9400000060", Specialization.GENERAL_PHYSICIAN, 100);
@@ -477,6 +536,7 @@ public class TestRunner {
                 new Appointment(60, pat, doc, nine).equals(new Appointment(60, pat, doc, nine.plusDays(1))));
         check("an appointment clone equals the original", () -> late.clone().equals(late));
 
+
         DataStore<Appointment> appointmentStore = new DataStore<>();
         AppointmentService as = new AppointmentService(appointmentStore, ps, ds);
         int patientId = ps.listAll().get(0).getId();
@@ -485,6 +545,7 @@ public class TestRunner {
         Appointment nineOClock = as.book(patientId, doctorId, nine);
         check("listAll keeps booking order", () -> as.listAll().get(0) == tenOClock);
         check("listByTime sorts by time", () -> as.listByTime().get(0) == nineOClock);
+
 
         // Constructor chaining
         Patient chained = new Patient(61, "Chain", 30, "9400000062", List.of("a", "b"));
@@ -499,6 +560,7 @@ public class TestRunner {
                 () -> new Patient(64, "Bad", 30, "9400000067", List.of("bad;note")));
     }
 
+
     private static String names(List<? extends com.airtribe.meditrack.entity.MedicalEntity> list) {
         StringBuilder sb = new StringBuilder();
         for (com.airtribe.meditrack.entity.MedicalEntity e : list) {
@@ -510,7 +572,9 @@ public class TestRunner {
         return sb.toString();
     }
 
+
     // ---------- Iterator ----------
+
 
     private static void testIterator() {
         System.out.println("== Iterator ==");
@@ -537,6 +601,7 @@ public class TestRunner {
             return store.size() == 0;
         });
 
+
         DataStore<Patient> ages = new DataStore<>();
         int[] agesToAdd = {10, 20, 30, 40};
         for (int i = 0; i < agesToAdd.length; i++) {
@@ -544,6 +609,7 @@ public class TestRunner {
         }
         check("removeIf removes the matching items with Iterator.remove and returns the count", () ->
                 ages.removeIf(p -> p.getAge() >= 30) == 2 && ages.size() == 2);
+
 
         DataStore<Doctor> doctors = new DataStore<>();
         DataStore<Patient> patients = new DataStore<>();
@@ -560,7 +626,9 @@ public class TestRunner {
                 as.purgeCancelled() == 1 && as.listAll().size() == 1 && as.listAll().get(0) == keep);
     }
 
+
     // ---------- Deleting records that appointments refer to ----------
+
 
     private static void testDeleteIntegrity() throws Exception {
         System.out.println("== Deleting records that appointments refer to ==");
@@ -575,6 +643,7 @@ public class TestRunner {
         Patient busyPat = ps.add("Busy Patient", 30, "9700000003");
         Patient idlePat = ps.add("Idle Patient", 30, "9700000004");
         Appointment appt = as.book(busyPat.getId(), busyDoc.getId(), LocalDateTime.of(2026, 12, 14, 9, 0));
+
 
         String patientMessage = messageOf(() -> ps.remove(busyPat.getId()));
         String doctorMessage = messageOf(() -> ds.remove(busyDoc.getId()));
@@ -594,6 +663,7 @@ public class TestRunner {
         expectThrows("deleting an unknown doctor still says it was not found", InvalidDataException.class,
                 () -> ds.remove(9999));
 
+
         as.cancel(appt.getId());
         check("a cancelled appointment still blocks the delete", () ->
                 messageOf(() -> ps.remove(busyPat.getId())) != null);
@@ -603,6 +673,7 @@ public class TestRunner {
             ds.remove(busyDoc.getId());
             return patients.size() == 0 && doctors.size() == 0;
         });
+
 
         // Regression: the refused delete used to leave a file that could not be loaded.
         DataStore<Doctor> doctors2 = new DataStore<>();
@@ -625,6 +696,7 @@ public class TestRunner {
                 appointments3.size() == 1 && patients3.size() == 1 && doctors3.size() == 1);
     }
 
+
     /** Runs the action and returns the InvalidDataException message, or null if nothing was thrown. */
     private static String messageOf(Runnable action) {
         try {
@@ -635,7 +707,9 @@ public class TestRunner {
         }
     }
 
+
     // ---------- Observer, reminders ----------
+
 
     private static void testObserver() {
         System.out.println("== Observer and reminders ==");
@@ -647,6 +721,7 @@ public class TestRunner {
         Doctor doc = ds.add("Observer Doc", 40, "9400000092", Specialization.GENERAL_PHYSICIAN, 100);
         Patient pat = ps.add("Observer Patient", 30, "9400000093");
         LocalDateTime nine = LocalDateTime.of(2026, 12, 14, 9, 0);
+
 
         List<String> events = new ArrayList<>();
         AppointmentListener recorder = (event, appointment) -> events.add(event + ":" + appointment.getId());
@@ -660,10 +735,12 @@ public class TestRunner {
                 events.equals(List.of("BOOKED:" + first.getId(), "CONFIRMED:" + first.getId(),
                         "COMPLETED:" + first.getId(), "BOOKED:" + second.getId(), "CANCELLED:" + second.getId())));
 
+
         as.removeListener(recorder);
         as.book(pat.getId(), doc.getId(), nine.plusHours(4));
         check("a removed listener gets no more events", () -> events.size() == 5);
         expectThrows("a null listener is rejected", InvalidDataException.class, () -> as.addListener(null));
+
 
         // A failing listener must not break the booking or the other listeners.
         List<String> afterFailure = new ArrayList<>();
@@ -684,11 +761,13 @@ public class TestRunner {
         check("listeners after a failing one still run", () -> afterFailure.equals(List.of("BOOKED")));
         check("the listener failure is reported on stderr", () -> errBuffer.toString().contains("boom"));
 
+
         // Console notifier
         ByteArrayOutputStream outBuffer = new ByteArrayOutputStream();
         new ConsoleNotifier(new PrintStream(outBuffer)).onEvent(AppointmentEvent.BOOKED, first);
         check("ConsoleNotifier prints the event and the patient name", () ->
                 outBuffer.toString().contains("BOOKED") && outBuffer.toString().contains("Observer Patient"));
+
 
         // Reminders, with a fixed "now"
         DataStore<Doctor> doctors2 = new DataStore<>();
@@ -724,7 +803,9 @@ public class TestRunner {
         });
     }
 
+
     // ---------- CSV persistence ----------
+
 
     private static void testPersistenceRoundTrip() throws Exception {
         System.out.println("== File I/O (CSV round trip) ==");
@@ -736,6 +817,7 @@ public class TestRunner {
         PatientService ps = new PatientService(patients);
         AppointmentService as = new AppointmentService(appointments, ps, ds);
 
+
         Doctor doc = ds.add("Round Trip", 41, "9200000001", Specialization.PEDIATRICS, 450);
         Patient pat = ps.add("Trip Patient", 33, "9200000002");
         pat.addHistory("Note one");
@@ -743,7 +825,9 @@ public class TestRunner {
         Appointment appt = as.book(pat.getId(), doc.getId(), LocalDateTime.of(2026, 12, 9, 14, 30));
         as.confirm(appt.getId());
 
+
         DataPersistence.save(dir, doctors, patients, appointments);
+
 
         DataStore<Doctor> doctors2 = new DataStore<>();
         DataStore<Patient> patients2 = new DataStore<>();
@@ -758,15 +842,19 @@ public class TestRunner {
         check("appointment references point to the loaded patient and doctor", () ->
                 appointments2.findById(appt.getId()).get().getPatient() == patients2.findById(pat.getId()).get());
 
+
         Path bad = dir.resolve(Constants.PATIENTS_FILE);
         CSVUtil.writeLines(bad, List.of("oops,not-a-number,x,y,"));
         expectThrows("a corrupt CSV line raises InvalidDataException with the cause chained", InvalidDataException.class,
                 () -> DataPersistence.load(dir, new DataStore<>(), new DataStore<>(), new DataStore<>()));
 
+
         check("CSV split keeps empty trailing fields", () -> CSVUtil.fromLine("a,,").size() == 3);
     }
 
+
     // ---------- Concurrency ----------
+
 
     private static void testIdGeneratorConcurrency() throws InterruptedException {
         System.out.println("== Concurrency (IdGenerator) ==");
@@ -800,12 +888,15 @@ public class TestRunner {
         check("8 threads x 2000 ids are all unique", () -> errors.get() == 0 && ids.size() == threads * perThread);
     }
 
+
     // ---------- Java serialization ----------
+
 
     private static void testSerialization() throws Exception {
         System.out.println("== Java serialization ==");
         Path dir = Files.createTempDirectory("meditrack-snapshot");
         Path file = dir.resolve("snapshot.ser");
+
 
         DataStore<Doctor> doctors = new DataStore<>();
         DataStore<Patient> patients = new DataStore<>();
@@ -819,13 +910,16 @@ public class TestRunner {
         Appointment appt = as.book(pat.getId(), doc.getId(), LocalDateTime.of(2026, 12, 15, 11, 0));
         as.confirm(appt.getId());
 
+
         SnapshotPersistence.save(file, doctors, patients, appointments);
+
 
         DataStore<Doctor> doctors2 = new DataStore<>();
         DataStore<Patient> patients2 = new DataStore<>();
         DataStore<Appointment> appointments2 = new DataStore<>();
         doctors2.save(new Doctor(999, "Stray", 40, "9600000009", Specialization.PEDIATRICS, 1));
         SnapshotPersistence.load(file, doctors2, patients2, appointments2);
+
 
         check("a snapshot restores all three collections", () ->
                 doctors2.size() == 1 && patients2.size() == 1 && appointments2.size() == 1);
@@ -843,8 +937,10 @@ public class TestRunner {
         check("object links survive: the appointment's patient is the same object as in the patient list", () ->
                 appointments2.findById(appt.getId()).get().getPatient() == patients2.findById(pat.getId()).get());
 
+
         expectThrows("a missing snapshot file is rejected", InvalidDataException.class,
                 () -> SnapshotPersistence.load(dir.resolve("missing.ser"), new DataStore<>(), new DataStore<>(), new DataStore<>()));
+
 
         Path hostile = dir.resolve("hostile.ser");
         try (ObjectOutputStream out = new ObjectOutputStream(Files.newOutputStream(hostile))) {
@@ -859,6 +955,7 @@ public class TestRunner {
             }
         });
 
+
         Path wrongType = dir.resolve("string.ser");
         try (ObjectOutputStream out = new ObjectOutputStream(Files.newOutputStream(wrongType))) {
             out.writeObject("just a string");
@@ -866,18 +963,22 @@ public class TestRunner {
         expectThrows("an allowed class that is not a snapshot is rejected", InvalidDataException.class,
                 () -> SnapshotPersistence.load(wrongType, new DataStore<>(), new DataStore<>(), new DataStore<>()));
 
+
         Path garbage = dir.resolve("garbage.ser");
         Files.write(garbage, new byte[]{1, 2, 3, 4, 5});
         expectThrows("a corrupt file is rejected", InvalidDataException.class,
                 () -> SnapshotPersistence.load(garbage, new DataStore<>(), new DataStore<>(), new DataStore<>()));
     }
 
+
     // ---------- Startup and save safety (runs the real Main in a child process) ----------
+
 
     private static void testStartupAndSaveSafety() throws Exception {
         System.out.println("== Startup and save safety (real Main in a child process) ==");
         Path emptyDir = Files.createTempDirectory("meditrack-empty");
         check("hasSavedFiles is false when no CSV file exists", () -> !DataPersistence.hasSavedFiles(emptyDir));
+
 
         // 1) A corrupt CSV at startup
         Path work = Files.createTempDirectory("meditrack-startup");
@@ -890,6 +991,7 @@ public class TestRunner {
                         && !bad.output.contains("\tat com.airtribe"));
         check("hasSavedFiles is true once a CSV file exists", () -> DataPersistence.hasSavedFiles(data));
 
+
         // 2) Saving without loading must ask before replacing existing files
         Path work2 = Files.createTempDirectory("meditrack-overwrite");
         Path data2 = Files.createDirectories(work2.resolve(Constants.DATA_DIR));
@@ -901,25 +1003,54 @@ public class TestRunner {
         check("saving over existing files asks first, and 'n' leaves the files unchanged", () ->
                 declined.output.contains("Save cancelled") && CSVUtil.readLines(patients2).equals(original));
 
+
         ProcessResult accepted = runMain(work2, "5\ny\n0\nn\n");
         check("answering 'y' replaces the files with the data in memory", () ->
                 accepted.output.contains("Saved to") && CSVUtil.readLines(patients2).isEmpty());
+
 
         // 3) After --loadData the memory matches the files, so there is nothing to protect
         ProcessResult loadedThenSaved = runMain(work2, "5\n0\nn\n", "--loadData");
         check("after --loadData, saving does not ask", () ->
                 loadedThenSaved.output.contains("Saved to") && !loadedThenSaved.output.contains("Continue?"));
+
+
+        // 4) Loading a snapshot replaces the data, so old bills must not survive it.
+        //    Menu input: add a doctor, add a patient, book, confirm, complete, bill, show revenue,
+        //    save a snapshot, load it, show revenue again, then exit.
+        Path work3 = Files.createTempDirectory("meditrack-snapshot-bills");
+        String input = String.join("\n",
+                "1", "1", "Dr Test", "45", "9876500001", "1", "800",
+                "2", "1", "Pat Test", "30", "9876500002",
+                "3", "1", "1", "1", "2026-12-22 09:00",
+                "3", "3", "1",
+                "3", "5", "1",
+                "4", "1", "1",
+                "4", "3",
+                "7", "1",
+                "7", "2", "y",
+                "4", "3",
+                "0", "n") + "\n";
+        ProcessResult flow = runMain(work3, input);
+        int before = flow.output.indexOf("Total revenue incl. tax: 944.00");
+        int loaded = flow.output.indexOf("Loaded 1 doctor(s)");
+        int after = flow.output.lastIndexOf("Total revenue incl. tax: 0.00");
+        check("before the snapshot load, the bill counts in the revenue (944.00)", () -> before >= 0);
+        check("after loading a snapshot, the old bill is gone (revenue 0.00)", () -> loaded > before && after > loaded);
     }
+
 
     private static final class ProcessResult {
         private final int exitCode;
         private final String output;
+
 
         private ProcessResult(int exitCode, String output) {
             this.exitCode = exitCode;
             this.output = output;
         }
     }
+
 
     /** Starts the real Main in a new JVM inside workDir, feeds it the given input, and returns its exit code and output. */
     private static ProcessResult runMain(Path workDir, String stdin, String... args) throws Exception {
@@ -950,7 +1081,9 @@ public class TestRunner {
         return new ProcessResult(process.exitValue(), new String(Files.readAllBytes(outputFile), StandardCharsets.UTF_8));
     }
 
+
     // ---------- Concurrency: synchronized store ----------
+
 
     private static void testConcurrentStore() throws InterruptedException {
         System.out.println("== Concurrency (synchronized DataStore) ==");
@@ -1005,7 +1138,9 @@ public class TestRunner {
                 errors.get() == 0 && store.size() == writers * perWriter);
     }
 
+
     // ---------- Helpers ----------
+
 
     private static void check(String name, Supplier<Boolean> test) {
         boolean ok;
@@ -1017,6 +1152,7 @@ public class TestRunner {
         }
         report(name, ok);
     }
+
 
     private static void expectThrows(String name, Class<? extends RuntimeException> type, Runnable action) {
         boolean ok;
@@ -1031,6 +1167,7 @@ public class TestRunner {
         }
         report(name, ok);
     }
+
 
     private static void report(String name, boolean ok) {
         if (ok) {

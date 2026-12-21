@@ -1,5 +1,6 @@
 package com.airtribe.meditrack;
 
+
 import com.airtribe.meditrack.entity.Appointment;
 import com.airtribe.meditrack.entity.Bill;
 import com.airtribe.meditrack.entity.Doctor;
@@ -20,6 +21,7 @@ import com.airtribe.meditrack.constants.Constants;
 import com.airtribe.meditrack.util.DataStore;
 import com.airtribe.meditrack.util.DateUtil;
 
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
@@ -29,6 +31,7 @@ import java.util.OptionalDouble;
 import java.util.Scanner;
 import java.util.Timer;
 
+
 /**
  * Console entry point. Run with {@code java -cp out com.airtribe.meditrack.Main}.
  * Add {@code --loadData} to start with the CSV files from the data/ folder.
@@ -36,10 +39,12 @@ import java.util.Timer;
  */
 public class Main {
 
+
     private final DataStore<Doctor> doctorStore = new DataStore<>();
     private final DataStore<Patient> patientStore = new DataStore<>();
     private final DataStore<Appointment> appointmentStore = new DataStore<>();
     private final DataStore<Bill> billStore = new DataStore<>();
+
 
     private final DoctorService doctorService = new DoctorService(doctorStore);
     private final PatientService patientService = new PatientService(patientStore);
@@ -47,15 +52,18 @@ public class Main {
             new AppointmentService(appointmentStore, patientService, doctorService);
     private final BillingService billingService = new BillingService(billStore, appointmentService);
 
+
     private final Path dataDir = DataPersistence.defaultDir();
     private Scanner in;
     private boolean reminders;
 
+
     // True when the data in memory matches the saved files, so saving cannot destroy anything unseen.
     private boolean csvInSync;
     private boolean snapshotInSync;
-    
+
     private Timer reminderTimer;
+
 
     public static void main(String[] args) {
         Main app = new Main();
@@ -84,6 +92,7 @@ public class Main {
         }
         app.run();
     }
+
 
     private void run() {
         System.out.println("MediTrack - Clinic & Appointment Management");
@@ -135,6 +144,7 @@ public class Main {
         System.out.println("Goodbye.");
     }
 
+
     private void printMainMenu() {
         System.out.println("=== Main menu ===");
         System.out.println("1. Doctors");
@@ -147,7 +157,9 @@ public class Main {
         System.out.println("0. Exit");
     }
 
+
     // ---------- Doctors ----------
+
 
     private void doctorMenu() {
         System.out.println("1. Add doctor  2. List doctors  3. Find by specialization  4. Average fee  5. Search  6. Update fee  7. List by fee  8. List by name  0. Back");
@@ -188,6 +200,7 @@ public class Main {
         }
     }
 
+
     private Specialization chooseSpecialization() {
         Specialization[] values = Specialization.values();
         for (int i = 0; i < values.length; i++) {
@@ -200,7 +213,9 @@ public class Main {
         return values[choice - 1];
     }
 
+
     // ---------- Patients ----------
+
 
     private void patientMenu() {
         System.out.println("1. Add patient  2. List patients  3. Search by id  4. Search by name  5. Search by age range  6. Add history note  7. Delete  8. Average age  9. List by age  10. List by name  0. Back");
@@ -246,7 +261,9 @@ public class Main {
         }
     }
 
+
     // ---------- Appointments ----------
+
 
     private void appointmentMenu() {
         System.out.println("1. Book  2. List all  3. Confirm  4. Cancel  5. Complete  6. Doctor analytics  7. List by time  8. Purge cancelled  0. Back");
@@ -291,7 +308,9 @@ public class Main {
         }
     }
 
+
     // ---------- Billing ----------
+
 
     private void billingMenu() {
         System.out.println("1. Generate bill  2. List bills  3. Total revenue  0. Back");
@@ -312,7 +331,9 @@ public class Main {
         }
     }
 
+
     // ---------- Smart assistant ----------
+
 
     private void assistantMenu() {
         System.out.println("1. Recommend a doctor by symptoms  2. Suggest appointment slots  0. Back");
@@ -343,19 +364,21 @@ public class Main {
         }
     }
 
+
     // ---------- Binary snapshot ----------
+
 
     private void snapshotMenu() {
         System.out.println("1. Save snapshot  2. Load snapshot (replaces current data)  0. Back");
         switch (prompt("Choose: ")) {
             case "1":
                 if (!snapshotInSync && Files.exists(SnapshotPersistence.defaultFile())
-                    && !yesNo("A snapshot already exists at " + SnapshotPersistence.defaultFile().toAbsolutePath()
-                              + ". Replace it with the data in memory?")) {
+                        && !yesNo("A snapshot already exists at " + SnapshotPersistence.defaultFile().toAbsolutePath()
+                        + ". Replace it with the data in memory?")) {
                     System.out.println("Save cancelled. Nothing was changed.");
                     break;
-                    }
-                
+                }
+
                 SnapshotPersistence.save(SnapshotPersistence.defaultFile(), doctorStore, patientStore, appointmentStore);
                 snapshotInSync = true;
                 System.out.println("Saved to " + SnapshotPersistence.defaultFile().toAbsolutePath());
@@ -366,6 +389,9 @@ public class Main {
                     SnapshotPersistence.load(SnapshotPersistence.defaultFile(), doctorStore, patientStore, appointmentStore);
                     snapshotInSync = true;
                     csvInSync = false;  // memory now holds the snapshot so it no longer matches the CSV files
+                    // Old bills and reminder marks refer to appointment ids that now mean different appointments.
+                    billStore.clear();
+                    appointmentService.resetReminders();
                     System.out.println("Loaded " + doctorStore.size() + " doctor(s), " + patientStore.size()
                             + " patient(s), " + appointmentStore.size() + " appointment(s).");
                 }
@@ -375,19 +401,22 @@ public class Main {
         }
     }
 
+
     // ---------- Helpers ----------
+
 
     private void save() {
         if (!csvInSync && DataPersistence.hasSavedFiles(dataDir)
-            && !yesNo("Saved files already exist in " + dataDir.toAbsolutePath()
-                      + ". Saving replaces them with the data in memory, which was not loaded from them. Continue?")) {
+                && !yesNo("Saved files already exist in " + dataDir.toAbsolutePath()
+                + ". Saving replaces them with the data in memory, which was not loaded from them. Continue?")) {
             System.out.println("Save cancelled. Nothing was changed.");
             return;
-            }
+        }
         DataPersistence.save(dataDir, doctorStore, patientStore, appointmentStore);
         csvInSync = true;
         System.out.println("Saved to " + dataDir.toAbsolutePath());
     }
+
 
     private void printResults(List<Patient> results) {
         if (results.isEmpty()) {
@@ -396,10 +425,12 @@ public class Main {
         results.forEach(System.out::println);
     }
 
+
     private String prompt(String text) {
         System.out.print(text);
         return in.hasNextLine() ? in.nextLine().trim() : "0";
     }
+
 
     private int readInt(String text) {
         String value = prompt(text);
@@ -410,6 +441,7 @@ public class Main {
         }
     }
 
+
     private double readDouble(String text) {
         String value = prompt(text);
         try {
@@ -418,6 +450,7 @@ public class Main {
             throw new InvalidDataException("'" + value + "' is not a number", e);
         }
     }
+
 
     private boolean yesNo(String question) {
         return prompt(question + " (y/n): ").equalsIgnoreCase("y");

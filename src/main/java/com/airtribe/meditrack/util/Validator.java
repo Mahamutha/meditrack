@@ -1,8 +1,11 @@
 package com.airtribe.meditrack.util;
 
+
 import com.airtribe.meditrack.exception.InvalidDataException;
 
+
 import java.util.regex.Pattern;
+
 
 /**
  * All input rules live here, so every entity validates the same way.
@@ -10,10 +13,13 @@ import java.util.regex.Pattern;
  */
 public final class Validator {
 
+
     private static final Pattern PHONE = Pattern.compile("\\+?\\d{7,15}");
+
 
     private Validator() {
     }
+
 
     public static String requireText(String value, String field) {
         if (value == null || value.isBlank()) {
@@ -25,6 +31,7 @@ public final class Validator {
         return value.trim();
     }
 
+
     /** For free text such as symptoms, where commas are normal. */
     public static String requireNotBlank(String value, String field) {
         if (value == null || value.isBlank()) {
@@ -33,12 +40,14 @@ public final class Validator {
         return value.trim();
     }
 
+
     public static int requireAge(int age) {
         if (age < 0 || age > 150) {
             throw new InvalidDataException("age must be between 0 and 150");
         }
         return age;
     }
+
 
     public static String requirePhone(String phone) {
         if (phone == null || !PHONE.matcher(phone.trim()).matches()) {
@@ -47,12 +56,14 @@ public final class Validator {
         return phone.trim();
     }
 
+
     public static double requireNonNegative(double value, String field) {
-        if (value < 0 || Double.isNaN(value)) {
-            throw new InvalidDataException(field + " must be zero or more");
+        if (!Double.isFinite(value) || value < 0) {
+            throw new InvalidDataException(field + " must be a finite number, zero or more");
         }
         return value;
     }
+
 
     public static <T> T requireNonNull(T value, String field) {
         if (value == null) {

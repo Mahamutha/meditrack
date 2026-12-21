@@ -1,5 +1,6 @@
 package com.airtribe.meditrack.service;
 
+
 import com.airtribe.meditrack.constants.Constants;
 import com.airtribe.meditrack.entity.Appointment;
 import com.airtribe.meditrack.entity.AppointmentStatus;
@@ -8,6 +9,7 @@ import com.airtribe.meditrack.entity.Specialization;
 import com.airtribe.meditrack.exception.InvalidDataException;
 import com.airtribe.meditrack.util.DateUtil;
 import com.airtribe.meditrack.util.Validator;
+
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -19,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+
 /**
  * Rule-based assistant. There is no machine learning here: fixed keyword rules
  * suggest a specialization, and a simple scan finds free appointment slots.
@@ -28,7 +31,9 @@ import java.util.stream.Collectors;
  */
 public final class AIHelper {
 
+
     private static final Map<Specialization, List<String>> KEYWORDS = new EnumMap<>(Specialization.class);
+
 
     static {
         KEYWORDS.put(Specialization.CARDIOLOGY, List.of(
@@ -37,7 +42,7 @@ public final class AIHelper {
         KEYWORDS.put(Specialization.DERMATOLOGY, List.of(
                 "rash", "skin", "itch", "itchy", "acne", "pimple", "eczema", "hives", "dandruff", "hair loss"));
         KEYWORDS.put(Specialization.PEDIATRICS, List.of(
-                "child", "baby", "infant", "toddler", "newborn", "kid", "vaccination"));
+                "child", "children", "baby", "infant", "toddler", "newborn", "kid", "vaccination"));
         KEYWORDS.put(Specialization.ORTHOPEDICS, List.of(
                 "bone", "fracture", "joint", "knee", "back pain", "neck pain", "shoulder", "sprain", "ankle", "hip"));
         KEYWORDS.put(Specialization.GENERAL_PHYSICIAN, List.of(
@@ -45,10 +50,13 @@ public final class AIHelper {
                 "stomach", "nausea", "vomiting", "flu"));
     }
 
+
     private AIHelper() {
     }
 
+
     // ---------- Doctor recommendation ----------
+
 
     /**
      * Returns specializations ranked by how many keywords the text contains. On a tie, a specialist
@@ -56,6 +64,7 @@ public final class AIHelper {
      */
     public static List<Specialization> recommendSpecializations(String symptoms) {
         String text = normalize(Validator.requireNotBlank(symptoms, "symptoms"));
+
 
         Map<Specialization, Integer> scores = new EnumMap<>(Specialization.class);
         for (Map.Entry<Specialization, List<String>> entry : KEYWORDS.entrySet()) {
@@ -70,6 +79,7 @@ public final class AIHelper {
             }
         }
 
+
         List<Specialization> ranked = scores.keySet().stream()
                 .sorted(Comparator
                         .comparing((Specialization s) -> scores.get(s)).reversed()
@@ -81,6 +91,7 @@ public final class AIHelper {
         }
         return ranked;
     }
+
 
     /** Doctors in ranked-specialization order. Within one specialization, the lower fee comes first. */
     public static List<Doctor> recommendDoctors(String symptoms, List<Doctor> doctors) {
@@ -94,11 +105,13 @@ public final class AIHelper {
         return result;
     }
 
+
     /** Lower-case, letters only, single spaces, padded with a space on both sides. */
     private static String normalize(String text) {
         String letters = text.toLowerCase().replaceAll("[^a-z]+", " ").trim();
         return " " + letters + " ";
     }
+
 
     /** Whole-word match, also accepting a plural ("rash" matches "rashes"). "rash" does not match "crash". */
     private static boolean containsWord(String paddedText, String keyword) {
@@ -107,7 +120,9 @@ public final class AIHelper {
                 || paddedText.contains(" " + keyword + "es ");
     }
 
+
     // ---------- Slot suggestion ----------
+
 
     /**
      * Suggests up to {@code count} free slots for one doctor.
@@ -123,12 +138,14 @@ public final class AIHelper {
         }
         Validator.requireNonNull(from, "from");
 
+
         List<LocalDateTime> busy = new ArrayList<>();
         for (Appointment a : doctorAppointments) {
             if (a.getStatus() == AppointmentStatus.PENDING || a.getStatus() == AppointmentStatus.CONFIRMED) {
                 busy.add(a.getDateTime());
             }
         }
+
 
         LocalDateTime earliest = roundUpToSlot(from);
         List<LocalDateTime> slots = new ArrayList<>();
@@ -150,9 +167,11 @@ public final class AIHelper {
         return slots;
     }
 
+
     private static boolean isBusy(LocalDateTime slot, List<LocalDateTime> busy) {
         return busy.stream().anyMatch(b -> DateUtil.overlaps(b, slot, Constants.SLOT_MINUTES));
     }
+
 
     /** Rounds up to the next multiple of SLOT_MINUTES since midnight. A time already on a slot stays. */
     private static LocalDateTime roundUpToSlot(LocalDateTime time) {
