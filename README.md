@@ -9,7 +9,7 @@ and saves its data as CSV files. There is no framework and no external library. 
 - **Patients:** add, list, delete (refused while the patient has appointments), add medical history notes, search by ID, by name, or by age range.
 - **Appointments:** book, list, confirm, cancel, complete, and count appointments per doctor (streams).
   Each appointment follows a lifecycle (PENDING → CONFIRMED → COMPLETED, or CANCELLED), enforced by the `AppointmentStatus` enum.
-- **Billing:** one bill per appointment. Seniors (60 and over) get a 10% discount. Tax is 18%. Revenue total (streams).
+- **Billing:** one bill per completed appointment. Seniors (60 and over) get a 10% discount. Tax is 18%. Revenue total (streams).
 - **Persistence (bonus A):** save to and load from CSV with `--loadData`. Uses try-with-resources and exception chaining.
 - **Design patterns (bonus B):** Singleton (`IdGenerator`), Factory (`BillFactory`), Strategy (`BillType`),
   Observer (`AppointmentListener`) and Template Method (`CsvTable`).
@@ -121,7 +121,7 @@ Appointment #2 Meena Iyer with Vikram Rao at 2026-12-01T11:00 [PENDING]
 ```
 java -cp out com.airtribe.meditrack.test.TestRunner
 ...
-139 passed, 0 failed
+151 passed, 0 failed
 ```
 
 The runner covers validation, encapsulation and immutability (with reflection), inheritance and overriding,
@@ -150,4 +150,3 @@ Two of these were mutation-checked: removing `synchronized` from `DataStore`, or
 - `docs/JVM_Report.md`: class loader, runtime data areas, execution engine, JIT vs interpreter, WORA.
 - `docs/Design_Decisions.md`: package choices, patterns, cloning, error handling, persistence, known limits.
 - `docs/UML_Class_Diagram.md`: class diagrams (Mermaid, shown as pictures on GitHub).
-- `docs/javadoc/index.html`: generated API documentation. Regenerate it after code changes with the command in `docs/Setup_Instructions.md`.
