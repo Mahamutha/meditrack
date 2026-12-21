@@ -18,11 +18,15 @@ public class BillingService {
         this.appointmentService = appointmentService;
     }
 
-    /** Creates one bill per appointment. The appointment must not be cancelled. */
+    /** 
+    * Creates one bill per appointment. Only a COMPLETED appointment can be billed.
+    * COMPLETED is a final state, so a billed appointment can never be cancelled afterwards.
+    */
     public Bill generateBill(int appointmentId) {
         Appointment appointment = appointmentService.getOrThrow(appointmentId);
-        if (appointment.getStatus() == AppointmentStatus.CANCELLED) {
-            throw new InvalidDataException("cannot bill cancelled appointment #" + appointmentId);
+        if (appointment.getStatus() != AppointmentStatus.COMPLETED) {
+            throw new InvalidDataException("cannot bill appointment #" + appointmentId + ": it is "
+                                           + appointment.getStatus() + " (only completed appointments can be billed)");
         }
         if (bills.findAll(b -> b.getAppointmentId() == appointmentId).size() > 0) {
             throw new InvalidDataException("appointment #" + appointmentId + " already has a bill");
